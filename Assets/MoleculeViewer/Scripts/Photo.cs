@@ -61,8 +61,9 @@ namespace MoleculeViewer
                 // 2. Create high-precision RenderTexture for Unity 6 HDR pipeline
                 RenderTexture rt = new RenderTexture(width, height, 32, RenderTextureFormat.ARGBHalf);
 
-                // 3. UNITY 6 RENDER REQUEST: Instantiate the request properly from UniversalRenderPipeline
-                UniversalRenderPipeline.SingleCameraRequest requestData = new UniversalRenderPipeline.SingleCameraRequest
+                // 3. UNITY 6 RENDER REQUEST: a StandardRequest renders the camera's whole stack,
+                // so the world-space UI drawn by the overlay UI camera is included in the photo
+                RenderPipeline.StandardRequest requestData = new RenderPipeline.StandardRequest
                 {
                     destination = rt
                 };

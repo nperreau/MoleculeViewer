@@ -30,6 +30,14 @@ Given a SMILES string, the application can:
 - Sphere-based molecular representation
 - Real-time camera controls
 - Dynamic molecule generation
+- Molecule name and formula drawn by a stacked UI camera, so they stay readable on top of the molecule at any zoom level
+
+### Controls
+
+| Action | Input |
+|--------|-------|
+| Rotate the molecule | Left-click and drag on the molecule |
+| Zoom in / out | Mouse scroll wheel |
 
 ### Cheminformatics Integration
 
@@ -133,9 +141,9 @@ Here are some examples of molecules, taken using the photo mode of Molecule View
 - [X] Common name retrieval
 - [X] Photo mode functionality
 - [X] Add controls to rotate the molecule.
-- [ ] Add controls to zoom in and out.
+- [X] Add controls to zoom in and out.
 - [ ] Display a better message when PubChem cannot find the name of a valid SMILES.
-- [ ] Add camera stacking to avoid large molecules hiding the molecule name and formula.
+- [X] Add camera stacking to avoid large molecules hiding the molecule name and formula.
 - [ ] Additional molecular visualization styles
 - [ ] Improved rendering and materials
 - [ ] Molecular measurements and annotations
