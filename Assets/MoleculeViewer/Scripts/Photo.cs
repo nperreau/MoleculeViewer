@@ -6,8 +6,6 @@ using System.Linq;
 using JetBrains.Annotations;
 using SimpleFileBrowser;
 using UnityEngine;
-using UnityEngine.Rendering;
-using UnityEngine.Rendering.Universal;
 
 namespace MoleculeViewer
 {
@@ -50,67 +48,37 @@ namespace MoleculeViewer
         
         private IEnumerator PhotoRoutine([NotNull] string path)
         {
+            Texture2D screenShot = null;
+
             try
             {
-                // 1. Wait for the end of the frame to ensure everything is stable
+                // 1. Give the file browser a frame to close, then wait until that frame is fully rendered
+                yield return null;
                 yield return new WaitForEndOfFrame();
 
-                int width = Screen.currentResolution.width;
-                int height = Screen.currentResolution.height;
+                // 2. Capture exactly what is on screen: the molecule camera plus the stacked UI camera
+                // (molecule name and formula), already post-processed and color-corrected.
+                // Rendering the camera stack into a RenderTexture does not include the world-space UI
+                // drawn by the overlay camera, so the screen is captured instead.
+                screenShot = ScreenCapture.CaptureScreenshotAsTexture();
 
-                // 2. Create high-precision RenderTexture for Unity 6 HDR pipeline
-                RenderTexture rt = new RenderTexture(width, height, 32, RenderTextureFormat.ARGBHalf);
-
-                // 3. UNITY 6 RENDER REQUEST: a StandardRequest renders the camera's whole stack,
-                // so the world-space UI drawn by the overlay UI camera is included in the photo
-                RenderPipeline.StandardRequest requestData = new RenderPipeline.StandardRequest
-                {
-                    destination = rt
-                };
-
-                // Check if the current pipeline supports it and submit
-                if (RenderPipeline.SupportsRenderRequest(Camera, requestData))
-                {
-                    RenderPipeline.SubmitRenderRequest(Camera, requestData);
-                }
-                else
-                {
-                    Debug.LogError("Render Request not supported by the active pipeline.");
-                }
-
-                // 4. Read the pixels out of the render texture
-                RenderTexture.active = rt;
-                Texture2D screenShot = new Texture2D(width, height, TextureFormat.RGBAHalf, false);
-                screenShot.ReadPixels(new Rect(0, 0, width, height), 0, 0);
-                screenShot.Apply();
-
-                // --- NEW: TONEMAPPING & COLOR SPACE CORRECTION ---
-                Color[] pixels = screenShot.GetPixels();
+                // The back buffer's alpha is not meaningful; keep photos fully opaque as before
+                Color32[] pixels = screenShot.GetPixels32();
                 for (int i = 0; i < pixels.Length; i++)
-                {
-                    // 1. Convert the color data from Linear (HDR pipeline space) to Gamma (Screen space)
-                    // This instantly restores the punchy intensity of the Bloom/Glow!
-                    Color gammaColor = pixels[i].gamma;
+                    pixels[i].a = 255;
+                screenShot.SetPixels32(pixels);
 
-                    // 2. Combine the corrected colors with the original alpha transparency channel
-                    pixels[i] = new Color(gammaColor.r, gammaColor.g, gammaColor.b, pixels[i].a);
-                }
-                screenShot.SetPixels(pixels);
-                screenShot.Apply();
-
-                // 5. Clean up the camera state immediately
-                RenderTexture.active = null;
-                Destroy(rt);
-
-                // 6. Encode and save
+                // 3. Encode and save
                 byte[] bytes = screenShot.EncodeToPNG();
                 File.WriteAllBytes(path, bytes);
 
-                Debug.Log($"Beautiful post-processed transparent screenshot saved via Unity 6 Render Request at: {path}");
-                Destroy(screenShot);
+                Debug.Log($"Screenshot saved at: {path}");
             }
             finally
             {
+                if (screenShot)
+                    Destroy(screenShot);
+
                 ShowObjects();
             }
         }
