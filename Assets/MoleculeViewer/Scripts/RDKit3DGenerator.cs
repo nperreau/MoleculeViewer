@@ -194,10 +194,17 @@ namespace MoleculeViewer
 
             renderGroups.Clear();
             ShouldRender = false;
-            ShowGenerationLoading();
 
             if (string.IsNullOrWhiteSpace(smiles))
+            {
+                // Nothing to generate: clear every status message left over from the previous input.
+                HideGenerationLoading();
+                SetActive(invalidSMILES, false);
+                SetActive(formulaText, false);
                 return;
+            }
+
+            ShowGenerationLoading();
 
             string trimmedSmiles = smiles.Trim();
 
@@ -239,6 +246,12 @@ namespace MoleculeViewer
                 ShouldRender = false;
                 HideGenerationLoading();
             }
+        }
+
+        private static void SetActive(Component component, bool active)
+        {
+            if (component)
+                component.gameObject.SetActive(active);
         }
 
         private void ShowGenerationLoading()
@@ -295,10 +308,12 @@ namespace MoleculeViewer
                             ForceField.MMFFOptimizeMolecule(mol);
                         break;
                     case MoleculeOptimization.Auto:
-                        if (ForceField.UFFHasAllMoleculeParams(mol))
-                            ForceField.UFFOptimizeMolecule(mol);
-                        else if (ForceField.MMFFHasAllMoleculeParams(mol))
+                        // MMFF94 is the more accurate field for organic molecules; UFF covers the
+                        // elements MMFF has no parameters for.
+                        if (ForceField.MMFFHasAllMoleculeParams(mol))
                             ForceField.MMFFOptimizeMolecule(mol);
+                        else if (ForceField.UFFHasAllMoleculeParams(mol))
+                            ForceField.UFFOptimizeMolecule(mol);
                         else
                             moleculeOptimization = MoleculeOptimization.None;
                         break;
