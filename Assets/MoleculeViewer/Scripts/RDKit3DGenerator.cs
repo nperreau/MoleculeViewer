@@ -68,6 +68,13 @@ namespace MoleculeViewer
             public readonly Vector3 Position;
         }
 
+        /// <param name="worldRadius">Radius of a sphere centered on the molecule root that contains every atom, in world units.</param>
+        /// <param name="isNewMolecule">True for a newly generated molecule, false when only the atom scale changed.</param>
+        public delegate void MoleculeBoundsChangedHandler(float worldRadius, bool isNewMolecule);
+
+        /// <summary>Raised whenever the rendered molecule's bounds change.</summary>
+        public event MoleculeBoundsChangedHandler MoleculeBoundsChanged;
+
         private readonly Dictionary<string, ElementRenderGroup> renderGroups = new();
         private readonly Dictionary<string, Material> generatedMaterials = new();
         private readonly Matrix4x4[] drawBuffer = new Matrix4x4[MaxInstancesPerDraw];
@@ -194,10 +201,17 @@ namespace MoleculeViewer
 
             renderGroups.Clear();
             ShouldRender = false;
-            ShowGenerationLoading();
 
             if (string.IsNullOrWhiteSpace(smiles))
+            {
+                // Nothing to generate: clear every status message left over from the previous input.
+                HideGenerationLoading();
+                SetActive(invalidSMILES, false);
+                SetActive(formulaText, false);
                 return;
+            }
+
+            ShowGenerationLoading();
 
             string trimmedSmiles = smiles.Trim();
 
@@ -239,6 +253,12 @@ namespace MoleculeViewer
                 ShouldRender = false;
                 HideGenerationLoading();
             }
+        }
+
+        private static void SetActive(Component component, bool active)
+        {
+            if (component)
+                component.gameObject.SetActive(active);
         }
 
         private void ShowGenerationLoading()
@@ -295,10 +315,12 @@ namespace MoleculeViewer
                             ForceField.MMFFOptimizeMolecule(mol);
                         break;
                     case MoleculeOptimization.Auto:
-                        if (ForceField.UFFHasAllMoleculeParams(mol))
-                            ForceField.UFFOptimizeMolecule(mol);
-                        else if (ForceField.MMFFHasAllMoleculeParams(mol))
+                        // MMFF94 is the more accurate field for organic molecules; UFF covers the
+                        // elements MMFF has no parameters for.
+                        if (ForceField.MMFFHasAllMoleculeParams(mol))
                             ForceField.MMFFOptimizeMolecule(mol);
+                        else if (ForceField.UFFHasAllMoleculeParams(mol))
+                            ForceField.UFFOptimizeMolecule(mol);
                         else
                             moleculeOptimization = MoleculeOptimization.None;
                         break;
@@ -332,15 +354,43 @@ namespace MoleculeViewer
                 }
             }
 
-            ApplyVisualTransforms();
+            CenterAtoms();
+            ApplyVisualTransforms(isNewMolecule: true);
         }
 
-        private void ApplyVisualTransforms()
+        // RDKit coordinates are not guaranteed to be centered on the origin. Centering them on the
+        // molecule root makes rotation pivot around the molecule and keeps the camera framing valid.
+        private void CenterAtoms()
+        {
+            if (cachedAtomsData.Count == 0)
+                return;
+
+            Vector3 min = cachedAtomsData[0].Position;
+            Vector3 max = min;
+            foreach (AtomRenderData atom in cachedAtomsData)
+            {
+                min = Vector3.Min(min, atom.Position);
+                max = Vector3.Max(max, atom.Position);
+            }
+
+            Vector3 center = (min + max) * 0.5f;
+            for (int i = 0; i < cachedAtomsData.Count; i++)
+            {
+                AtomRenderData atom = cachedAtomsData[i];
+                cachedAtomsData[i] = new AtomRenderData(atom.Symbol, atom.Position - center);
+            }
+        }
+
+        private void ApplyVisualTransforms(bool isNewMolecule)
         {
             renderGroups.Clear();
 
             if (cachedAtomsData.Count == 0)
                 return;
+
+            Mesh mesh = atomMesh ? atomMesh : activeAtomMesh;
+            float meshRadius = mesh ? MaxComponent(mesh.bounds.extents) : 0.5f;
+            float localRadius = 0f;
 
             foreach (AtomRenderData atom in cachedAtomsData)
             {
@@ -356,8 +406,15 @@ namespace MoleculeViewer
                 }
 
                 group.Matrices.Add(matrix);
+
+                localRadius = Mathf.Max(localRadius, position.magnitude + meshRadius * scaleFactor);
             }
+
+            float rootScale = moleculeRoot ? MaxComponent(moleculeRoot.lossyScale) : 1f;
+            MoleculeBoundsChanged?.Invoke(localRadius * rootScale, isNewMolecule);
         }
+
+        private static float MaxComponent(Vector3 v) => Mathf.Max(Mathf.Abs(v.x), Mathf.Abs(v.y), Mathf.Abs(v.z));
 
         private void DrawInstanced(Mesh mesh, Material material, ElementRenderGroup group)
         {
@@ -412,7 +469,7 @@ namespace MoleculeViewer
                 return;
 
             atomScale = newScale;
-            ApplyVisualTransforms();
+            ApplyVisualTransforms(isNewMolecule: false);
         }
 
         private static float GetAtomScale(string symbol)

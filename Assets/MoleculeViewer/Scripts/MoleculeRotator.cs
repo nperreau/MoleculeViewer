@@ -14,6 +14,8 @@ namespace MoleculeViewer
         [SerializeField] private Camera targetCamera;
         [SerializeField] private Transform moleculeRoot;
         [SerializeField] private Collider grabCollider;
+        [Tooltip("Generator whose molecule size the grab collider follows. Found in the scene if left empty.")]
+        [SerializeField] private RDKit3DGenerator generator;
 
         [Header("Rotation Feel")]
         [SerializeField, Min(0.001f)] private float rotationSensitivity = 0.2f;
@@ -25,6 +27,8 @@ namespace MoleculeViewer
         private bool dragging;
         private Vector2 lastPointerPosition;
         private Quaternion targetRotation;
+        private SphereCollider grabSphere;
+        private float baseGrabRadius;
 
         [SerializeField]
         private float maxPointerDelta = 80f;
@@ -38,9 +42,48 @@ namespace MoleculeViewer
                 moleculeRoot = transform;
 
             targetRotation = moleculeRoot.rotation;
+
+            if (!generator)
+                generator = FindAnyObjectByType<RDKit3DGenerator>();
+
+            grabSphere = grabCollider as SphereCollider;
+            if (grabSphere)
+                baseGrabRadius = grabSphere.radius * MaxScale(grabSphere.transform);
+            else if (grabCollider)
+                Debug.LogWarning($"{nameof(MoleculeRotator)}: the grab collider is not a {nameof(SphereCollider)}, so it won't grow with large molecules.", this);
         }
 
-        private void OnDisable() => dragging = false;
+        private void OnEnable()
+        {
+            if (generator)
+                generator.MoleculeBoundsChanged += OnMoleculeBoundsChanged;
+        }
+
+        private void OnDisable()
+        {
+            dragging = false;
+
+            if (generator)
+                generator.MoleculeBoundsChanged -= OnMoleculeBoundsChanged;
+        }
+
+        // Grow the grab area to cover large molecules, but never shrink it below its scene size,
+        // so small molecules stay easy to grab.
+        private void OnMoleculeBoundsChanged(float worldRadius, bool isNewMolecule)
+        {
+            if (!grabSphere)
+                return;
+
+            float scale = MaxScale(grabSphere.transform);
+            if (scale > 0f)
+                grabSphere.radius = Mathf.Max(baseGrabRadius, worldRadius) / scale;
+        }
+
+        private static float MaxScale(Transform t)
+        {
+            Vector3 s = t.lossyScale;
+            return Mathf.Max(Mathf.Abs(s.x), Mathf.Abs(s.y), Mathf.Abs(s.z));
+        }
 
         private void Update()
         {

@@ -29,7 +29,39 @@ namespace MoleculeViewer
             FileBrowser.SetFilters(true, new FileBrowser.Filter("Images", ".png"));
             FileBrowser.SetDefaultFilter(".png");
 
-            FileBrowser.ShowSaveDialog(PerformTakePhoto, ShowObjects, pickMode: FileBrowser.PickMode.Files, initialFilename:$"{MoleculeNameLoader.Current.CurrentMoleculeName}_{System.DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture)}.png");
+            FileBrowser.ShowSaveDialog(PerformTakePhoto, ShowObjects, pickMode: FileBrowser.PickMode.Files, initialFilename: BuildFileName());
+        }
+
+        private const string FallbackFileName = "Molecule";
+        private const int MaxNameLength = 100;
+
+        // Characters invalid in file names on any desktop OS, so a photo taken on one platform
+        // can be copied to another. Path.GetInvalidFileNameChars only lists the current OS's.
+        private static readonly HashSet<char> InvalidFileNameChars =
+            new(Path.GetInvalidFileNameChars().Concat("<>:\"/\\|?*"));
+
+        private static string BuildFileName()
+        {
+            string timestamp = System.DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture);
+            return $"{SanitizeFileName(MoleculeNameLoader.Current ? MoleculeNameLoader.Current.CurrentMoleculeName : null)}_{timestamp}.png";
+        }
+
+        private static string SanitizeFileName(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+                return FallbackFileName;
+
+            var chars = name.Trim().Select(c => InvalidFileNameChars.Contains(c) || char.IsControl(c) ? '_' : c).ToArray();
+            string sanitized = new string(chars);
+
+            // Long IUPAC names can exceed path length limits.
+            if (sanitized.Length > MaxNameLength)
+                sanitized = sanitized.Substring(0, MaxNameLength);
+
+            // Windows does not allow names that end in a dot or a space.
+            sanitized = sanitized.TrimEnd('.', ' ');
+
+            return string.IsNullOrEmpty(sanitized) ? FallbackFileName : sanitized;
         }
 
         private void PerformTakePhoto([NotNull] string[] paths) => StartCoroutine(PhotoRoutine(paths.First()));
