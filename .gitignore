@@ -85,6 +85,8 @@ ExportedObj/
 *.app
 *.exe
 *.dll
+# ...except the native/managed plugins the project needs to compile
+!/[Aa]ssets/[Pp]lugins/**/*.dll
 
 # Auto-generated package lock (optional)
 # Packages/packages-lock.json
